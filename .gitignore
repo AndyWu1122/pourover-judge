@@ -1,0 +1,14 @@
+# 專案文件只放本機（repo 會公開在 GitHub Pages）
+CLAUDE.md
+CONTEXT.md
+TODO.md
+
+# 匯出的成績（含選手名字、評語）
+*.csv
+
+# 測試工具
+node_modules/
+.firebase/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
