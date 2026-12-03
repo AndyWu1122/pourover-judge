@@ -479,11 +479,15 @@ main.addEventListener('compositionend', (ev) => {
   syncConfirm(ev.target);
   if (pending) { pending = false; schedule(); }
 });
+// 按 Enter 送出。輸入法選字按的 Enter 不算（isComposing／keyCode 229），不然中文打到一半就存了
+const ENTER_TO = { 'pw-old': '[data-pwsave]', 'pw-new': '[data-pwsave]', jname: '[data-create]', jpw: '[data-create]' };
 main.addEventListener('keydown', (ev) => {
-  if (ev.key === 'Enter' && ev.target.id?.startsWith('rn-')) {
-    ev.preventDefault();
-    main.querySelector(`[data-rnsave="${ev.target.id.slice(3)}"]`)?.click();
-  }
+  if (ev.key !== 'Enter' || ev.isComposing || ev.keyCode === 229) return;
+  const id = ev.target.id ?? '';
+  const sel = id.startsWith('rn-') ? `[data-rnsave="${id.slice(3)}"]` : ENTER_TO[id];
+  if (!sel) return;
+  ev.preventDefault();
+  main.querySelector(sel)?.click();
 });
 
 // ---------- 開始 ----------

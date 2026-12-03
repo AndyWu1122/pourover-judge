@@ -18,6 +18,7 @@ const JID = accountId(JUDGE);
 let env;
 let w;
 let page;
+const scrolled = []; // jsdom 沒有 scrollIntoView：自己記下捲到哪個元素
 const q = (s) => w.document.querySelector(s);
 const qa = (s) => [...w.document.querySelectorAll(s)];
 const screen = () => q('#main').textContent;
@@ -71,6 +72,7 @@ before(async () => {
   globalThis.document = w.document;
   globalThis.localStorage = w.localStorage;
   globalThis.requestAnimationFrame = (cb) => setTimeout(cb, 0);
+  w.Element.prototype.scrollIntoView = function scrollIntoView() { scrolled.push(this); };
   page = await import('../../js/judge.js');
 });
 
@@ -96,6 +98,7 @@ test('還沒開放：顯示等待開始；開放後自動出現選手列表，�
   assert.equal(qa('.row')[ROW.戊].disabled, true, '棄權的不能點');
   assert.match(screen(), /已評 0 \/ 4/);
   assert.match(screen(), new RegExp(`登入：${JUDGE}`));
+  await waitFor(() => scrolled.at(-1)?.matches('.grp.cur'), '一打開就捲到現在這組（第 2 組）');
 });
 
 test('管理員切換目前組別 → 評審的列表馬上標到新的組（順序不動）；打分頁上方提示', async () => {
@@ -156,9 +159,33 @@ test('回列表看到 ✓ 總分；再進去修改 → 送出修改，createdAt 
   await waitFor(() => go().textContent === '已送出 ✓', '已送出');
 });
 
+test('手機返回鍵回列表並捲到剛評的人；提示條回列表捲到現在這組；沒填的滑桿點中間 = 5 分；有沒送出的就登出會提醒', async () => {
+  // 現在停在 2-1 丙的打分頁（點進來時多了一筆瀏覽紀錄）
+  assert.equal(w.history.state?.judgeView, 'score');
+  w.history.back(); // 手機的返回鍵
+  await waitFor(() => qa('.row').length === 5, '返回鍵回到列表');
+  assert.equal(scrolled.at(-1)?.dataset.pick, 'e2', '捲到剛剛評的丙');
+  click(qa('.row')[ROW.甲], '1-1 甲');
+  await waitFor(() => qa('.it').length === 6, '甲的打分頁');
+  // 目前是第 2 組、甲在第 1 組 → 有提示條
+  await waitFor(() => !q('#banner').hidden, '現在輪到第 2 組的提示');
+  // 沒填過的滑桿停在正中間：直接點（值沒變、沒有 input 事件）也要算 5 分
+  slider(0).dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+  assert.equal(qa('.it .iv')[0].textContent, '5.0');
+  assert.equal(go().textContent, '還有 5 項沒填');
+  click(q('#banner [data-back]'), '提示條的回列表');
+  await waitFor(() => qa('.row').length === 5, '回列表');
+  assert.ok(scrolled.at(-1)?.matches('.grp.cur'), '捲到現在這組');
+  assert.equal(qa('.rs')[ROW.甲].textContent, '未送出');
+  let asked = '';
+  w.confirm = (msg) => { asked = msg; return false; };
+  click(q('[data-logout]'), '登出');
+  assert.match(asked, /還有 1 位的分數還沒送到伺服器/);
+  assert.equal(qa('.row').length, 5, '按取消就不登出');
+});
+
 test('打到一半被鎖定 → 送出失敗、清楚提示；畫面變成只能看', async () => {
-  click(q('[data-back]'), '回列表');
-  await waitFor(() => qa('.row').length === 5, '列表');
+  await waitFor(() => qa('.row').length === 5, '列表（上一段停在列表）');
   click(qa('.row')[ROW.丁], '2-2 丁');
   await waitFor(() => qa('.it').length === 6, '打分頁');
   for (let i = 0; i < 6; i++) drag(i, 9);

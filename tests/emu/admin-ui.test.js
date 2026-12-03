@@ -89,7 +89,10 @@ test('選手：貼上新增、抽籤、換位、改名、棄權', async () => {
   click(qa('[data-rename]')[0], '改名');
   const input = await waitFor(() => q('.erow input.in'), '改名輸入框');
   input.value = '甲改';
-  click(q('[data-rnsave]'), '儲存名字');
+  const enter = (el, isComposing) => el.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', isComposing, bubbles: true }));
+  enter(input, true); // 輸入法選字的 Enter：不能存
+  assert.ok(q('.erow input.in'), '選字的 Enter 不會存');
+  enter(input, false);
   await waitFor(() => qa('.erow .nm').some((x) => x.textContent === '甲改'), '改名完成');
   click(qa('[data-wd]')[6], '棄權');
   await waitFor(() => qa('.erow.wd').length === 1, '1 位棄權');
@@ -104,7 +107,7 @@ test('評審：用中文名字建帳號（隨機密碼），只顯示一次', as
   click(q('[data-genpw]'), '隨機產生');
   const pw = q('#jpw').value;
   assert.equal(pw.length, 8);
-  click(q('[data-create]'), '建立帳號');
+  q('#jpw').dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); // 密碼框按 Enter = 建立帳號
   await waitFor(() => q('.secret'), '建立成功的訊息', 15000);
   assert.ok(q('.secret').textContent.includes(pw));
   await waitFor(() => qa('#main tbody tr').length === 1 && screen().includes('啟用 1 位'), '名單有 1 位');

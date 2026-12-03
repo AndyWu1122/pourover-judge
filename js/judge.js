@@ -8,6 +8,7 @@ import { pickRound, listGroups, missingItems, partialTotal, isDirty, stepValue, 
 import { makeJudgeActions } from './judge-actions.js';
 
 const A = makeJudgeActions({ db });
+const win = document.defaultView ?? globalThis; // 瀏覽器 = window；測試時是 jsdom 的 window
 const $ = (s) => document.querySelector(s);
 const main = $('#main');
 const toastEl = $('#toast');
@@ -15,7 +16,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const f1 = (v) => (v == null ? '—' : Number(v).toFixed(1));
 
 const D = { rounds: {}, entrants: [], mine: { prelim: new Map(), final: new Map() }, ready: new Set() };
-const S = { view: 'list', entrantId: null, me: null, sig: '' };
+const S = { view: 'list', entrantId: null, me: null, sig: '', listShown: false, scrollTo: null };
 const errors = new Map(); // 送出失敗的 key → 訊息
 const key = (rid, eid) => `${rid}/${eid}`;
 
@@ -159,7 +160,7 @@ function updateScore() {
   const cg = r.groupSize ? r.currentGroup : null;
   const show = !locked && cg && e && (e.cups[id].group ?? 1) !== cg;
   banner.hidden = !show;
-  if (show) banner.innerHTML = `<span>現在輪到 <b>第 ${cg} 組</b></span><button type="button" class="link" data-back>回列表 ›</button>`;
+  if (show) banner.innerHTML = `<span>現在輪到 <b>第 ${cg} 組</b></span><button type="button" class="link" data-back="group">回列表 ›</button>`;
 }
 
 function render() {
@@ -186,12 +187,46 @@ function onData() {
     queued = false;
     if (S.view === 'score' && ready() && sigNow() === S.sig) { updateScore(); return; }
     render();
-    // 停在列表時換組了 → 自動捲到「現在這組」（組別順序不動）
+    // 第一次看到列表、或停在列表時換組了 → 捲到「現在這組」（組別順序不動）
     const cg = roundNow()?.currentGroup ?? null;
-    if (S.view === 'list' && cg !== S.lastGroup && S.lastGroup !== undefined) main.querySelector('.grp.cur')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    if (S.view === 'list' && ready() && rid()) {
+      if (!S.listShown) { S.listShown = true; scrollToGroup('auto'); }
+      else if (cg !== S.lastGroup) scrollToGroup('smooth');
+    }
     S.lastGroup = cg;
   });
 }
+function scrollToGroup(behavior) {
+  const cur = main.querySelector('.grp.cur');
+  if (cur && cur !== main.querySelector('.grp')) cur.scrollIntoView?.({ behavior, block: 'start' }); // 第一組本來就在上面，不用捲
+}
+
+// ---------- 打分頁 ↔ 列表（手機的返回鍵也能回列表） ----------
+// 進打分頁時多一筆瀏覽紀錄：按返回鍵（或往右滑）回到列表，不會直接離開網站
+if ('scrollRestoration' in (win.history ?? {})) win.history.scrollRestoration = 'manual';
+function openScore(eid) {
+  S.view = 'score';
+  S.entrantId = eid;
+  win.history?.pushState?.({ judgeView: 'score' }, '');
+  render();
+  win.scrollTo?.(0, 0);
+}
+/** where：'row' = 捲到剛剛評的那位；'group' = 捲到現在這組 */
+function backToList(where = 'row') {
+  S.scrollTo = where;
+  if (win.history?.state?.judgeView === 'score') win.history.back(); // popstate 會接著 showList()
+  else showList();
+}
+function showList() {
+  const eid = S.entrantId;
+  const where = S.scrollTo ?? 'row';
+  S.scrollTo = null;
+  S.view = 'list';
+  render();
+  if (where === 'group' && main.querySelector('.grp.cur')) scrollToGroup('auto');
+  else main.querySelector(`[data-pick="${eid}"]`)?.scrollIntoView?.({ block: 'center' });
+}
+win.addEventListener?.('popstate', () => { if (S.view === 'score') showList(); });
 
 // ---------- 操作 ----------
 function submit() {
@@ -226,9 +261,15 @@ document.addEventListener('click', (ev) => {
   const b = ev.target.closest('button');
   if (!b || b.disabled) return;
   const d = b.dataset;
-  if ('logout' in d) { stopListening(); logout().then(() => location.replace('index.html')); return; }
-  if (d.pick) { S.view = 'score'; S.entrantId = d.pick; render(); globalThis.scrollTo?.(0, 0); return; }
-  if ('back' in d) { S.view = 'list'; render(); globalThis.scrollTo?.(0, 0); return; }
+  if ('logout' in d) {
+    const n = unsentCount();
+    if (n && !win.confirm?.(`還有 ${n} 位的分數還沒送到伺服器（等待網路或還沒按送出）。\n現在登出的話，要等你再登入才會送出。確定登出？`)) return;
+    stopListening();
+    logout().then(() => location.replace('index.html'));
+    return;
+  }
+  if (d.pick) { openScore(d.pick); return; }
+  if ('back' in d) { backToList(d.back === 'group' ? 'group' : 'row'); return; }
   if ('submit' in d) { submit(); return; }
   if (d.d) {
     const id = rid();
@@ -240,6 +281,36 @@ document.addEventListener('click', (ev) => {
     updateScore();
   }
 });
+// 還沒填的項目，滑桿停在正中間：直接點中間值沒變、不會有 input 事件 → 點了就當成填這個分數
+function fillUnset(ev) {
+  const t = ev.target;
+  if (S.view !== 'score' || t.type !== 'range' || t.disabled) return;
+  const id = rid();
+  const itemId = t.closest('[data-i]').dataset.i;
+  const dr = getDraft(id, S.entrantId);
+  if (dr.values[itemId] != null) return;
+  dr.values[itemId] = Number(t.value);
+  touchDraft(id, S.entrantId, dr);
+  updateScore();
+}
+main.addEventListener('pointerup', fillUnset);
+main.addEventListener('click', fillUnset);
+
+/** 還沒送到伺服器的：等待網路的＋改了還沒按送出的 */
+function unsentCount() {
+  let n = 0;
+  for (const [rd, m] of Object.entries(D.mine)) {
+    const r = D.rounds[rd];
+    for (const info of m.values()) if (info.pending) n++;
+    if (r?.status !== 'open') continue; // 鎖定了，改了也送不出去，不用提醒
+    for (const [k, dr] of drafts) {
+      const [dk, eid] = k.split('/');
+      if (dk === rd && !m.get(eid)?.pending && isDirty(r, m.get(eid)?.data, dr) && D.entrants.some((e) => e.id === eid && e.status === 'active')) n++;
+    }
+  }
+  return n;
+}
+
 main.addEventListener('input', (ev) => {
   const t = ev.target;
   if (S.view !== 'score') return;

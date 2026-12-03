@@ -7,12 +7,24 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@600;800&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=1">
-  <link rel="stylesheet" href="css/judge.css?v=2">
+  <link rel="stylesheet" href="css/style.css?v=4">
+  <link rel="stylesheet" href="css/judge.css?v=4">
+  <script type="importmap">
+  {
+    "imports": {
+      "./js/accounts.js": "./js/accounts.js?v=4",
+      "./js/auth.js": "./js/auth.js?v=4",
+      "./js/firebase.js": "./js/firebase.js?v=4",
+      "./js/judge-actions.js": "./js/judge-actions.js?v=4",
+      "./js/judge-core.js": "./js/judge-core.js?v=4",
+      "./js/scoring.js": "./js/scoring.js?v=4"
+    }
+  }
+  </script>
 </head>
 <body class="judge">
   <main id="main"><p class="note">確認身份中…</p></main>
   <div id="toast" class="toast" role="status" hidden></div>
-  <script type="module" src="js/judge.js?v=2"></script>
+  <script type="module" src="js/judge.js?v=4"></script>
 </body>
 </html>
