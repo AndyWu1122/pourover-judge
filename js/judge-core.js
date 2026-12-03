@@ -11,14 +11,13 @@ export function pickRound(rounds) {
 
 const groupOf = (e, roundId) => e.cups[roundId].group ?? 1;
 
-/** 選手依組別分段；「目前這組」排最上面，其他照順序 */
+/** 選手依組別分段，**組別順序固定**（2026-12-04 Andy：目前這組不要搬到最上面），只標出目前這組 */
 export function listGroups(entrants, roundId, currentGroup) {
   const es = entrants
     .filter((e) => e.cups?.[roundId])
     .sort((a, b) => groupOf(a, roundId) - groupOf(b, roundId) || a.cups[roundId].no - b.cups[roundId].no);
   const groups = [...new Set(es.map((e) => groupOf(e, roundId)))];
-  const ordered = currentGroup && groups.includes(currentGroup) ? [currentGroup, ...groups.filter((g) => g !== currentGroup)] : groups;
-  return ordered.map((g) => ({ group: g, current: g === currentGroup, entrants: es.filter((e) => groupOf(e, roundId) === g) }));
+  return groups.map((g) => ({ group: g, current: g === currentGroup, entrants: es.filter((e) => groupOf(e, roundId) === g) }));
 }
 
 export const allowedOf = (round) => round.allowedScores ?? allowedScores(round);

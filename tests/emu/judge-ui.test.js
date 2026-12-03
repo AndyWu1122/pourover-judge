@@ -83,19 +83,36 @@ after(async () => {
   await env?.cleanup();
 });
 
-test('還沒開放：顯示等待開始；開放後自動出現選手列表，目前這組在最上面', async () => {
+// 列表順序固定：1-1 甲、1-2 乙、2-1 丙、2-2 丁、2-3 戊（棄權）
+const ROW = { 甲: 0, 乙: 1, 丙: 2, 丁: 3, 戊: 4 };
+const curGroup = () => q('.grp.cur')?.textContent;
+
+test('還沒開放：顯示等待開始；開放後自動出現選手列表，組別照順序、標出目前這組', async () => {
   await waitFor(() => screen().includes('等待開始'), '等待開始');
   await admin((db) => updateDoc(doc(db, 'rounds', 'prelim'), { ...openPatch(defaultRound('prelim'), DEFAULT_SETTINGS), currentGroup: 2 }));
   await waitFor(() => qa('.row').length === 5, '5 位選手');
-  assert.deepEqual(qa('.grp').map((g) => g.textContent), ['第 2 組現在這組', '第 1 組']);
-  assert.deepEqual(qa('.row .cupb').map((c) => c.textContent), ['2-1', '2-2', '2-3', '1-1', '1-2']);
-  assert.equal(qa('.row')[2].disabled, true, '棄權的不能點');
+  assert.deepEqual(qa('.grp').map((g) => g.textContent), ['第 1 組', '第 2 組現在這組'], '目前這組不搬到最上面');
+  assert.deepEqual(qa('.row .cupb').map((c) => c.textContent), ['1-1', '1-2', '2-1', '2-2', '2-3']);
+  assert.equal(qa('.row')[ROW.戊].disabled, true, '棄權的不能點');
   assert.match(screen(), /已評 0 \/ 4/);
   assert.match(screen(), new RegExp(`登入：${JUDGE}`));
 });
 
+test('管理員切換目前組別 → 評審的列表馬上標到新的組（順序不動）；打分頁上方提示', async () => {
+  await admin((db) => updateDoc(doc(db, 'rounds', 'prelim'), { currentGroup: 1 }));
+  await waitFor(() => curGroup() === '第 1 組現在這組', '標到第 1 組');
+  assert.deepEqual(qa('.row .cupb').map((c) => c.textContent), ['1-1', '1-2', '2-1', '2-2', '2-3'], '順序沒變');
+  click(qa('.row')[ROW.甲], '進 1-1 打分頁');
+  await waitFor(() => qa('.it').length === 6, '打分頁');
+  assert.equal(q('#banner').hidden, true, '評的就是目前這組，不用提示');
+  await admin((db) => updateDoc(doc(db, 'rounds', 'prelim'), { currentGroup: 2 }));
+  await waitFor(() => /現在輪到 第 2 組/.test(q('#banner')?.textContent ?? '') && !q('#banner').hidden, '打分頁提示換組了');
+  click(q('#banner [data-back]'), '提示上的回列表');
+  await waitFor(() => curGroup() === '第 2 組現在這組', '回列表標到第 2 組');
+});
+
 test('打分：沒填完不能送；拖滑桿、按 ＋ 從 7 開始；送出後顯示已送出', async () => {
-  click(qa('.row')[0], '2-1 丙');
+  click(qa('.row')[ROW.丙], '2-1 丙');
   await waitFor(() => qa('.it').length === 6, '6 個項目');
   assert.equal(q('.nm').textContent, '丙');
   assert.equal(go().textContent, '還有 6 項沒填');
@@ -119,18 +136,18 @@ test('打分：沒填完不能送；拖滑桿、按 ＋ 從 7 開始；送出後
 
 test('回列表看到 ✓ 總分；再進去修改 → 送出修改，createdAt 不變', async () => {
   click(q('[data-back]'), '回選手列表');
-  await waitFor(() => qa('.rs')[0].textContent === '✓ 47.5', '列表顯示 ✓ 47.5');
+  await waitFor(() => qa('.rs')[ROW.丙].textContent === '✓ 47.5', '列表顯示 ✓ 47.5');
   assert.match(screen(), /已評 1 \/ 4/);
   const before2 = await scoreDoc('e2');
-  click(qa('.row')[0], '2-1 丙');
+  click(qa('.row')[ROW.丙], '2-1 丙');
   await waitFor(() => slider(0) && slider(0).value === '8', '帶出已送出的分數');
   assert.equal(q('#cm').value, '柑橘調很明亮');
   click(qa('.it')[0].querySelector('[data-d="-0.5"]'), '香氣 −');
   assert.equal(go().textContent, '送出修改');
   assert.match(q('#state').textContent, /有修改還沒送出/);
   click(q('[data-back]'), '先回列表');
-  await waitFor(() => qa('.rs')[0].textContent === '有修改未送出', '列表提醒有修改未送出');
-  click(qa('.row')[0], '再進去');
+  await waitFor(() => qa('.rs')[ROW.丙].textContent === '有修改未送出', '列表提醒有修改未送出');
+  click(qa('.row')[ROW.丙], '再進去');
   await waitFor(() => go()?.textContent === '送出修改', '修改還在（草稿）');
   click(go(), '送出修改');
   await waitFor(async () => (await scoreDoc('e2')).scores.aroma === 7.5, '修改寫進資料庫');
@@ -142,7 +159,7 @@ test('回列表看到 ✓ 總分；再進去修改 → 送出修改，createdAt 
 test('打到一半被鎖定 → 送出失敗、清楚提示；畫面變成只能看', async () => {
   click(q('[data-back]'), '回列表');
   await waitFor(() => qa('.row').length === 5, '列表');
-  click(qa('.row')[1], '2-2 丁');
+  click(qa('.row')[ROW.丁], '2-2 丁');
   await waitFor(() => qa('.it').length === 6, '打分頁');
   for (let i = 0; i < 6; i++) drag(i, 9);
   await admin((db) => updateDoc(doc(db, 'rounds', 'prelim'), { status: 'locked' }));
@@ -150,14 +167,14 @@ test('打到一半被鎖定 → 送出失敗、清楚提示；畫面變成只能
   assert.match(screen(), /評分已鎖定，只能看/);
   click(q('[data-back]'), '回列表');
   await waitFor(() => /評分已鎖定，只能看自己打過的分數/.test(screen()), '列表顯示已鎖定');
-  assert.equal(qa('.rs')[1].textContent, '未送出', '沒送出的草稿還留著');
+  assert.equal(qa('.rs')[ROW.丁].textContent, '未送出', '沒送出的草稿還留著');
   assert.equal(await scoreDoc('e3'), undefined);
 });
 
 test('鎖定前一刻送出、伺服器拒絕 → 顯示送出失敗', async () => {
   await admin((db) => updateDoc(doc(db, 'rounds', 'prelim'), { status: 'open' }));
   await waitFor(() => !/評分已鎖定/.test(screen()), '重新開放');
-  click(qa('.row')[1], '2-2 丁');
+  click(qa('.row')[ROW.丁], '2-2 丁');
   await waitFor(() => go()?.textContent === '送出分數', '草稿還在，可以送');
   await admin((db) => setDoc(doc(db, 'judges', JID), { active: false }, { merge: true })); // 伺服器拒絕、但畫面還沒收到鎖定
   click(go(), '送出分數');

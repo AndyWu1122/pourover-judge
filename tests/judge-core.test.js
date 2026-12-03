@@ -15,11 +15,11 @@ test('看哪一輪：開放中的優先；都沒開放看最後鎖定的；都�
   assert.equal(pickRound({}), null);
 });
 
-test('選手分組：目前這組排最上面，組內照號碼', () => {
+test('選手分組：組別順序固定、只標出目前這組，組內照號碼', () => {
   const es = [[2, 2], [1, 1], [2, 1], [3, 1], [1, 2]].map(([g, no], i) => ({ id: `e${i}`, cups: { prelim: { group: g, no } } }));
   es.push({ id: 'x', cups: { final: { group: 1, no: 1 } } });
   const gs = listGroups(es, 'prelim', 2);
-  assert.deepEqual(gs.map((g) => [g.group, g.current, g.entrants.map((e) => e.cups.prelim.no)]), [[2, true, [1, 2]], [1, false, [1, 2]], [3, false, [1]]]);
+  assert.deepEqual(gs.map((g) => [g.group, g.current, g.entrants.map((e) => e.cups.prelim.no)]), [[1, false, [1, 2]], [2, true, [1, 2]], [3, false, [1]]]);
   assert.deepEqual(listGroups(es, 'prelim', null).map((g) => g.group), [1, 2, 3]);
 });
 

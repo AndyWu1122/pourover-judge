@@ -97,6 +97,7 @@ function vScore() {
   return `<header class="jtop"><button type="button" class="back" data-back>‹ 選手列表</button>${pill(r)}</header>
 <div class="who"><span class="cupb n">${cupLabel(e.cups[id], (r.groupSize ?? 0) > 0)}</span><div><div class="nm">${esc(e.name)}</div><div class="sub" id="sub"></div></div><div class="tot"><b class="n" id="tot"></b><span>總分 / ${maxTotal({ items: r.items, scoreMax: max })}</span></div></div>
 ${locked ? '<p class="note">評分已鎖定，只能看。</p>' : ''}
+<div class="banner" id="banner" hidden></div>
 <div class="items">${items}</div>
 <label class="cm" for="cm">評語（選填）<span id="cnt" class="mute"></span></label>
 <textarea id="cm" maxlength="${r.commentMaxLength ?? 200}" rows="3" placeholder="例如：柑橘調的酸很明亮，尾段有點澀" ${dis}></textarea>
@@ -152,6 +153,13 @@ function updateScore() {
   st.className = `state ${cls}`;
   st.textContent = text;
   st.hidden = !text;
+  // 正在評的不是「目前這組」→ 提示現在輪到哪一組（不強制跳走，評審可能還在打分）
+  const banner = $('#banner');
+  const e = D.entrants.find((x) => x.id === eid);
+  const cg = r.groupSize ? r.currentGroup : null;
+  const show = !locked && cg && e && (e.cups[id].group ?? 1) !== cg;
+  banner.hidden = !show;
+  if (show) banner.innerHTML = `<span>現在輪到 <b>第 ${cg} 組</b></span><button type="button" class="link" data-back>回列表 ›</button>`;
 }
 
 function render() {
@@ -176,8 +184,12 @@ function onData() {
   queued = true;
   requestAnimationFrame(() => {
     queued = false;
-    if (S.view === 'score' && ready() && sigNow() === S.sig) updateScore();
-    else render();
+    if (S.view === 'score' && ready() && sigNow() === S.sig) { updateScore(); return; }
+    render();
+    // 停在列表時換組了 → 自動捲到「現在這組」（組別順序不動）
+    const cg = roundNow()?.currentGroup ?? null;
+    if (S.view === 'list' && cg !== S.lastGroup && S.lastGroup !== undefined) main.querySelector('.grp.cur')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    S.lastGroup = cg;
   });
 }
 
