@@ -158,12 +158,17 @@ function vEntrants() {
 
 // 刪除全部選手（彩排完清掉測試名單用）：兩輪都在準備中（沒有分數）才能按
 const DEL_ALL_WORD = '全部刪除';
+const notSetup = () => ['prelim', 'final'].map(round).filter((r) => r && r.status !== 'setup');
+const canDelAll = () => !notSetup().length && S.delAllText.trim() === DEL_ALL_WORD;
+function canClear() {
+  const r = round(S.setRound);
+  return !!r && !r.published && S.clearText.trim() === r.name;
+}
 function delAllCard(n) {
   if (!n) return '';
-  const busyRounds = ['prelim', 'final'].map(round).filter((r) => r && r.status !== 'setup');
+  const busyRounds = notSetup();
   const why = busyRounds.length ? `<p class="ask">${busyRounds.map((r) => esc(r.name)).join('、')}不是「準備中」，要先到「評分設定」清空分數（已公布的要先取消公布）才能刪。</p>` : '';
-  const ok = !busyRounds.length && S.delAllText.trim() === DEL_ALL_WORD;
-  return `<div class="card danger"><h3>刪除全部選手</h3><p class="mute">一次刪掉全部 ${n} 位選手（初賽、決賽都沒了），彩排完換正式名單用。不能復原，比賽中不要按。</p>${why}<label class="field" for="delall-confirm">確定要刪，就輸入「${DEL_ALL_WORD}」<input class="in" id="delall-confirm" autocomplete="off" ${busyRounds.length ? 'disabled' : ''}></label><button type="button" class="btn danger" data-delall ${ok ? '' : 'disabled'}>刪除全部選手</button></div>`;
+  return `<div class="card danger"><h3>刪除全部選手</h3><p class="mute">一次刪掉全部 ${n} 位選手（初賽、決賽都沒了），彩排完換正式名單用。不能復原，比賽中不要按。</p>${why}<label class="field" for="delall-confirm">確定要刪，就輸入「${DEL_ALL_WORD}」<input class="in" id="delall-confirm" autocomplete="off" ${busyRounds.length ? 'disabled' : ''}></label><button type="button" class="btn danger" data-delall ${canDelAll() ? '' : 'disabled'}>刪除全部選手</button></div>`;
 }
 
 function vJudges() {
@@ -190,7 +195,7 @@ function vSettings() {
   const st = settings();
   const items = (r.items ?? []).map((it, i) => `<div class="item"><input class="in" id="iname-${id}-${i}" value="${esc(it.name)}" data-iname="${i}" aria-label="項目名稱" ${lock ? 'disabled' : ''}><span class="mute">權重</span>${stp(`w${i}`, it.weight, lock)}<button type="button" class="btn ghost sm" data-mv="${i}:-1" aria-label="上移" ${lock || !i ? 'disabled' : ''}>↑</button><button type="button" class="btn ghost sm" data-mv="${i}:1" aria-label="下移" ${lock || i === r.items.length - 1 ? 'disabled' : ''}>↓</button><button type="button" class="btn ghost sm" data-delitem="${i}" ${lock || r.items.length <= 1 ? 'disabled' : ''}>刪除</button></div>`).join('');
   const danger = lock
-    ? `<div class="card danger"><h3>清空${esc(r.name)}的分數</h3><p class="mute">會刪掉${esc(r.name)}所有評審的分數，回到「準備中」（項目又可以改）。不能復原，比賽中不要按。${r.published ? '已經公布，要先取消公布。' : ''}</p><label class="field" for="clear-confirm">確定要清空，就輸入「${esc(r.name)}」<input class="in" id="clear-confirm" autocomplete="off" ${r.published ? 'disabled' : ''}></label><button type="button" class="btn danger" data-clear ${S.clearText.trim() === r.name && !r.published ? '' : 'disabled'}>清空分數</button></div>`
+    ? `<div class="card danger"><h3>清空${esc(r.name)}的分數</h3><p class="mute">會刪掉${esc(r.name)}所有評審的分數，回到「準備中」（項目又可以改）。不能復原，比賽中不要按。${r.published ? '已經公布，要先取消公布。' : ''}</p><label class="field" for="clear-confirm">確定要清空，就輸入「${esc(r.name)}」<input class="in" id="clear-confirm" autocomplete="off" ${r.published ? 'disabled' : ''}></label><button type="button" class="btn danger" data-clear ${canClear() ? '' : 'disabled'}>清空分數</button></div>`
     : '';
   const adv = id === 'prelim'
     ? `<div class="kv"><span>晉級人數</span><span class="row">${stp('adv', r.advanceCount ?? 5, r.published)}人</span></div><p class="mute flush">第 ${r.advanceCount ?? 5} 名並列的會全部晉級，確認名單時可以手動調。</p>`
@@ -262,8 +267,12 @@ function render() {
   document.querySelectorAll('[data-round]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.round === S.round)));
   $('#cname').textContent = settings().contestName;
 }
+// 輸入法（注音、智慧輸入法）組字到一半時重畫，框框被換掉，字會斷掉只剩英文 → 組字中先不畫，選完字再補
+let composing = false;
+let pending = false;
 let queued = false;
 function schedule() {
+  if (composing) { pending = true; return; }
   if (queued) return;
   queued = true;
   requestAnimationFrame(() => { queued = false; render(); });
@@ -451,9 +460,24 @@ main.addEventListener('change', (ev) => {
     act(() => A.updateSettings({ contestName: t.value.trim() || DEFAULT_SETTINGS.contestName }), '已更新比賽名稱');
   }
 });
-main.addEventListener('input', (ev) => {
-  if (ev.target.id === 'clear-confirm') { S.clearText = ev.target.value; render(); }
-  if (ev.target.id === 'delall-confirm') { S.delAllText = ev.target.value; render(); }
+// 確認框打字時不重畫整頁（會打斷輸入法），只切換按鈕能不能按
+function syncConfirm(t) {
+  if (t.id === 'clear-confirm') {
+    S.clearText = t.value;
+    const b = main.querySelector('[data-clear]');
+    if (b) b.disabled = !canClear();
+  } else if (t.id === 'delall-confirm') {
+    S.delAllText = t.value;
+    const b = main.querySelector('[data-delall]');
+    if (b) b.disabled = !canDelAll();
+  }
+}
+main.addEventListener('input', (ev) => syncConfirm(ev.target));
+main.addEventListener('compositionstart', () => { composing = true; });
+main.addEventListener('compositionend', (ev) => {
+  composing = false;
+  syncConfirm(ev.target);
+  if (pending) { pending = false; schedule(); }
 });
 main.addEventListener('keydown', (ev) => {
   if (ev.key === 'Enter' && ev.target.id?.startsWith('rn-')) {

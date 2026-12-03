@@ -219,11 +219,22 @@ test('刪除全部選手：有分數時不能按；清空分數後輸入「全�
   nav('entrants');
   const input = await waitFor(() => (q('#delall-confirm')?.disabled === false ? q('#delall-confirm') : null), '輸入框可以打字');
   assert.equal(q('[data-delall]').disabled, true, '還沒輸入不能按');
-  input.value = '全部';
+  // 智慧輸入法：組字中不能重畫（框框被換掉，字會斷掉只剩英文）
+  fire(input, 'compositionstart');
+  input.value = 'quan';
   fire(input, 'input');
+  assert.equal(q('#delall-confirm'), input, '打字時框框不能被換掉');
+  await setDoc(doc(fb.db, 'config', 'settings'), { contestName: '組字中改名' }, { merge: true });
+  await new Promise((r) => setTimeout(r, 500));
+  assert.equal(q('#delall-confirm'), input, '組字中資料更新也不重畫');
+  input.value = '全部';
+  fire(input, 'compositionend');
+  await waitFor(() => q('#cname').textContent === '組字中改名', '選完字後補畫');
+  assert.equal(q('#delall-confirm').value, '全部', '補畫後字還在');
   assert.equal(q('[data-delall]').disabled, true, '打錯字不能按');
   q('#delall-confirm').value = '全部刪除';
   fire(q('#delall-confirm'), 'input');
+  assert.equal(q('[data-delall]').disabled, false, '打對就能按');
   click(q('[data-delall]'), '刪除全部選手');
   await waitFor(() => /已刪除 \d+ 位選手/.test(toastText()), '刪除完成');
   await waitFor(() => screen().includes('還沒有選手'), '列表變空');
