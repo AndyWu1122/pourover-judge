@@ -197,3 +197,35 @@ test('公布與匯出：公布晉級名單、匯出原始分數 CSV', async () =
   assert.match(csv, /"柑橘調,很亮"/);
   assert.equal(screen().includes('沒有權限'), false);
 });
+
+test('刪除全部選手：有分數時不能按；清空分數後輸入「全部刪除」才刪', async () => {
+  nav('entrants');
+  await waitFor(() => q('[data-delall]'), '刪除全部選手的按鈕');
+  assert.equal(q('#delall-confirm').disabled, true, '初賽已公布，輸入框停用');
+  assert.match(screen(), /初賽不是「準備中」/);
+  // 取消公布 → 清空初賽分數
+  nav('publish');
+  click(await waitFor(() => q('[data-unpub="prelim"]'), '取消公布'), '取消公布');
+  await waitFor(() => /已取消公布/.test(toastText()), '取消公布完成');
+  nav('settings');
+  click(await waitFor(() => q('[data-setround="prelim"]'), '設定頁的初賽'), '設定頁的初賽');
+  const cc = await waitFor(() => q('#clear-confirm'), '清空確認框');
+  cc.value = '初賽';
+  fire(cc, 'input');
+  click(await waitFor(() => (q('[data-clear]')?.disabled === false ? q('[data-clear]') : null), '清空按鈕可按'), '清空分數');
+  await waitFor(() => /回到準備中/.test(toastText()), '清空完成');
+  assert.equal((await prelim()).status, 'setup');
+  // 刪除全部
+  nav('entrants');
+  const input = await waitFor(() => (q('#delall-confirm')?.disabled === false ? q('#delall-confirm') : null), '輸入框可以打字');
+  assert.equal(q('[data-delall]').disabled, true, '還沒輸入不能按');
+  input.value = '全部';
+  fire(input, 'input');
+  assert.equal(q('[data-delall]').disabled, true, '打錯字不能按');
+  q('#delall-confirm').value = '全部刪除';
+  fire(q('#delall-confirm'), 'input');
+  click(q('[data-delall]'), '刪除全部選手');
+  await waitFor(() => /已刪除 \d+ 位選手/.test(toastText()), '刪除完成');
+  await waitFor(() => screen().includes('還沒有選手'), '列表變空');
+  assert.equal((await getDocs(collection(fb.db, 'entrants'))).size, 0);
+});

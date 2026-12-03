@@ -204,3 +204,14 @@ test('清空本輪分數 → 回到準備中；已公布的要先取消', async 
   assert.equal((await scoreDocs('final')).length, 0);
   assert.equal((await get('rounds', 'final')).status, 'setup');
 });
+
+test('刪除全部選手：還有輪次不是準備中就擋；都清空後一次刪光', async () => {
+  // 上一段：初賽已公布（鎖定），決賽清空了
+  await assert.rejects(A.deleteAllEntrants(), /初賽不是「準備中」/);
+  assert.ok((await entrants()).length > 0, '被擋的時候一位都不能刪');
+  await A.unpublishPrelim(await get('rounds', 'final'));
+  await A.clearRound('prelim', await get('rounds', 'prelim'));
+  const n = (await entrants()).length;
+  assert.equal(await A.deleteAllEntrants(), n);
+  assert.equal((await entrants()).length, 0);
+});

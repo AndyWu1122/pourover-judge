@@ -16,7 +16,7 @@ const STATUS = { setup: '準備中', open: '評分中', locked: '已鎖定' };
 
 // D = Firestore 來的資料；S = 畫面狀態
 const D = { settings: null, rounds: {}, entrants: [], judges: [], scores: { prelim: [], final: [] }, ready: new Set() };
-const S = { view: 'live', round: 'prelim', setRound: 'prelim', ask: null, swap: null, pwFor: null, renameFor: null, secret: null, picks: null, busy: false, dropKeep: false, clearText: '' };
+const S = { view: 'live', round: 'prelim', setRound: 'prelim', ask: null, swap: null, pwFor: null, renameFor: null, secret: null, picks: null, busy: false, dropKeep: false, clearText: '', delAllText: '' };
 
 // ---------- 取資料 ----------
 const settings = () => ({ ...DEFAULT_SETTINGS, ...(D.settings ?? {}) });
@@ -150,10 +150,20 @@ function vEntrants() {
     + (S.ask === 'shuffle' ? askBox(`重新${shuffleLabel}會打亂現在的${g ? '分組' : '順序'}，確定？`, '抽籤') : '')
     + (swapping ? `<p class="ask">已選 ${cupLabel(swapping.cups[id], g)} ${esc(swapping.name)}，再按另一位的「換位」就會互換。</p>` : '');
   const side = id === 'prelim'
-    ? `<div class="card"><h3>新增選手</h3><label class="field" for="newNames">一行一個名字（可以從 Excel 直接貼上）<textarea class="in" id="newNames" placeholder="王小明&#10;李小華"></textarea></label><button type="button" class="btn" data-addnames>新增</button><p class="mute">新增的人接在最後一組後面（每組 ${r.groupSize} 人），開放評分前可以再抽籤。</p></div>`
+    ? `<div><div class="card"><h3>新增選手</h3><label class="field" for="newNames">一行一個名字（可以從 Excel 直接貼上）<textarea class="in" id="newNames" placeholder="王小明&#10;李小華"></textarea></label><button type="button" class="btn" data-addnames>新增</button><p class="mute">新增的人接在最後一組後面（每組 ${r.groupSize} 人），開放評分前可以再抽籤。</p></div>${delAllCard(ents.length)}</div>`
     : '<div class="card"><h3>決賽選手</h3><p class="mute">決賽選手 = 初賽公布的晉級名單。要改名單：到「公布與匯出」取消初賽公布、重新勾選再公布（決賽開放前才能改）。</p></div>';
   const lead = g ? `${esc(r.name)}每組 ${r.groupSize} 人、組內 1～${r.groupSize} 號。` : `${esc(r.name)}不分組，號碼就是出場順序。`;
   return `<h2>選手與分組</h2><p class="lead">${lead}分數跟著人走，換位、改名不會影響已經打的分數。換輪次用最上面的初賽／決賽。</p><div class="grid2"><div class="card">${head}${notes}${list}</div>${side}</div>`;
+}
+
+// 刪除全部選手（彩排完清掉測試名單用）：兩輪都在準備中（沒有分數）才能按
+const DEL_ALL_WORD = '全部刪除';
+function delAllCard(n) {
+  if (!n) return '';
+  const busyRounds = ['prelim', 'final'].map(round).filter((r) => r && r.status !== 'setup');
+  const why = busyRounds.length ? `<p class="ask">${busyRounds.map((r) => esc(r.name)).join('、')}不是「準備中」，要先到「評分設定」清空分數（已公布的要先取消公布）才能刪。</p>` : '';
+  const ok = !busyRounds.length && S.delAllText.trim() === DEL_ALL_WORD;
+  return `<div class="card danger"><h3>刪除全部選手</h3><p class="mute">一次刪掉全部 ${n} 位選手（初賽、決賽都沒了），彩排完換正式名單用。不能復原，比賽中不要按。</p>${why}<label class="field" for="delall-confirm">確定要刪，就輸入「${DEL_ALL_WORD}」<input class="in" id="delall-confirm" autocomplete="off" ${busyRounds.length ? 'disabled' : ''}></label><button type="button" class="btn danger" data-delall ${ok ? '' : 'disabled'}>刪除全部選手</button></div>`;
 }
 
 function vJudges() {
@@ -284,7 +294,7 @@ function download(kind) {
 
 // ---------- 按鈕 ----------
 function resetUi() {
-  Object.assign(S, { ask: null, swap: null, pwFor: null, renameFor: null, picks: null, secret: null, clearText: '' });
+  Object.assign(S, { ask: null, swap: null, pwFor: null, renameFor: null, picks: null, secret: null, clearText: '', delAllText: '' });
 }
 function confirmAction(k) {
   const r = round();
@@ -332,6 +342,16 @@ document.addEventListener('click', (ev) => {
   if (d.rename) { S.renameFor = d.rename; render(); $(`#rn-${d.rename}`)?.focus(); return; }
   if ('rncancel' in d) { S.renameFor = null; render(); return; }
   if (d.rnsave) { const v = $(`#rn-${d.rnsave}`).value; const id = d.rnsave; S.renameFor = null; render(); act(() => A.renameEntrant(id, v), '已改名'); return; }
+  if ('delall' in d) {
+    const input = $('#delall-confirm');
+    if (input) input.value = '';
+    S.delAllText = '';
+    S.swap = null;
+    S.renameFor = null;
+    render();
+    act(() => A.deleteAllEntrants(), (n) => `已刪除 ${n} 位選手`);
+    return;
+  }
   if ('addnames' in d) {
     const ta = $('#newNames');
     const text = ta.value;
@@ -433,6 +453,7 @@ main.addEventListener('change', (ev) => {
 });
 main.addEventListener('input', (ev) => {
   if (ev.target.id === 'clear-confirm') { S.clearText = ev.target.value; render(); }
+  if (ev.target.id === 'delall-confirm') { S.delAllText = ev.target.value; render(); }
 });
 main.addEventListener('keydown', (ev) => {
   if (ev.key === 'Enter' && ev.target.id?.startsWith('rn-')) {

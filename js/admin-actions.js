@@ -121,6 +121,16 @@ export function makeActions({ db, firebaseConfig, connectAuth = () => {} }) {
       await updateDoc(ref('entrants', id), { name: n });
     },
     deleteEntrant: (id) => deleteDoc(ref('entrants', id)),
+    /** 刪除全部選手（彩排完清掉測試名單用）。兩輪都要在準備中（沒有分數），不然分數會對不到人。回傳刪了幾位 */
+    async deleteAllEntrants() {
+      for (const id of ROUND_IDS) {
+        const r = (await getDoc(ref('rounds', id))).data();
+        if (r && r.status !== 'setup') throw new Error(`${r.name}不是「準備中」：先到「評分設定」清空${r.name}的分數（已公布的要先取消公布）`);
+      }
+      const snap = await getDocs(collection(db, 'entrants'));
+      await commitChunks(snap.docs.map((d) => (b) => b.delete(d.ref)));
+      return snap.size;
+    },
 
     // ---------- 評審 ----------
     /** 建評審帳號：名字就是帳號（中文可以）。回傳 { id, note } */
