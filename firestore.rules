@@ -1,0 +1,111 @@
+rules_version = '2';
+
+// 成大咖啡社初階班手沖大賽：Firestore 安全規則
+// 說明在 CONTEXT.md「安全規則重點」；改了要跑 `npm run test:rules` 再部署。
+// 每個 collection 分開寫，不用 {document=**} 給管理員全部權限（規則是 OR，會讓 admins 也能被網頁寫入）。
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+    function isAdmin() {
+      return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+    // 評審帳號 = judgeId@假網域；judgeId 取 email 的 @ 前面
+    function myJudgeId() {
+      return request.auth.token.email.split('@')[0];
+    }
+    function judgePath() {
+      return /databases/$(database)/documents/judges/$(myJudgeId());
+    }
+    // 是評審：email 帳號名對得到白名單、uid 一樣（防止有人搶先註冊同名 email）、沒被停用
+    function isJudge() {
+      return signedIn()
+        && 'email' in request.auth.token
+        && request.auth.token.email is string
+        && exists(judgePath())
+        && get(judgePath()).data.uid == request.auth.uid
+        && get(judgePath()).data.active == true;
+    }
+
+    // 全場設定：只有管理員
+    match /config/{docId} {
+      allow read, write: if isAdmin();
+    }
+
+    // 管理員名單：只從 Firebase Console 建；本人可以讀自己那份（登入後判斷身份）
+    match /admins/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow list, write: if false;
+    }
+
+    // 評審白名單：管理員讀寫；評審只能讀自己那份（uid 對得上才行）
+    match /judges/{judgeId} {
+      allow read, write: if isAdmin();
+      allow get: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    // 選手：不盲評，評審可以讀（打分頁要顯示名字）
+    match /entrants/{entrantId} {
+      allow read: if isAdmin() || isJudge();
+      allow write: if isAdmin();
+    }
+
+    // 輪次：評審可以讀（哪一輪開放、有哪些項目、目前第幾組）
+    match /rounds/{roundId} {
+      allow read: if isAdmin() || isJudge();
+      allow write: if isAdmin();
+
+      // 分數：文件 ID = {entrantId}_{judgeId}
+      match /scores/{scoreId} {
+        function round() {
+          return get(/databases/$(database)/documents/rounds/$(roundId)).data;
+        }
+        function entrantPath(id) {
+          return /databases/$(database)/documents/entrants/$(id);
+        }
+        function validScore() {
+          let d = request.resource.data;
+          let r = round();
+          return d.keys().hasOnly(['entrantId', 'judgeId', 'scores', 'comment', 'createdAt', 'updatedAt'])
+            && d.keys().hasAll(['entrantId', 'judgeId', 'scores', 'comment', 'createdAt', 'updatedAt'])
+            && d.judgeId == myJudgeId()
+            && d.entrantId is string
+            && scoreId == d.entrantId + '_' + myJudgeId()
+            // 選手存在、沒棄權、有參加這輪
+            && exists(entrantPath(d.entrantId))
+            && get(entrantPath(d.entrantId)).data.status == 'active'
+            && roundId in get(entrantPath(d.entrantId)).data.cups
+            // 項目剛好是這輪的項目，每項都是允許的分數（0、0.5、…、10）
+            && d.scores is map
+            && d.scores.keys().hasAll(r.itemIds)
+            && d.scores.keys().hasOnly(r.itemIds)
+            && d.scores.values().hasOnly(r.allowedScores)
+            && d.comment is string
+            && d.comment.size() <= r.commentMaxLength
+            && d.updatedAt == request.time;
+        }
+
+        allow read: if isAdmin() || (isJudge() && resource.data.judgeId == myJudgeId());
+        allow create: if isJudge()
+          && round().status == 'open'
+          && validScore()
+          && request.resource.data.createdAt == request.time;
+        allow update: if isJudge()
+          && round().status == 'open'
+          && resource.data.judgeId == myJudgeId()
+          && validScore()
+          && request.resource.data.entrantId == resource.data.entrantId
+          && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if isAdmin();
+      }
+    }
+
+    // 公布的成績：所有人可讀，只有管理員能寫
+    match /public/{roundId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+  }
+}
