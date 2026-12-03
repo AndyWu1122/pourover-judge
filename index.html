@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>登入｜成大咖啡社初階班手沖大賽</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@600;800&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css?v=1">
+</head>
+<body>
+  <header class="band">
+    <h1>成大咖啡社初階班手沖大賽</h1>
+    <p>評分系統</p>
+  </header>
+  <main class="page">
+    <form id="login" class="card" novalidate>
+      <h2>登入</h2>
+      <label class="field" for="account">帳號</label>
+      <input class="input" id="account" name="account" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+      <label class="field" for="password">密碼</label>
+      <input class="input" id="password" name="password" type="password" autocomplete="current-password" required>
+      <label class="check"><input type="checkbox" id="show"> 顯示密碼</label>
+      <p id="msg" class="msg" role="alert" hidden></p>
+      <button id="submit" class="btn" type="submit">登入</button>
+    </form>
+    <p class="muted">評審帳號密碼由社團發放。觀眾請看<a href="result.html">成績公布</a>。</p>
+  </main>
+  <script type="module" src="js/login.js?v=1"></script>
+</body>
+</html>

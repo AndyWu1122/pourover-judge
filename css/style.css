@@ -1,0 +1,71 @@
+/* 共用樣式。顏色、字體照打分頁草稿：白底、濃縮咖啡色字、咖啡櫻桃紅；深色模式跟著手機設定 */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#ffffff, #15100d);
+  --ink: light-dark(#2a1a12, #f3e8df);
+  --mute: light-dark(#76604f, #b5a397);
+  --line: light-dark(#eadfd6, #3a2c24);
+  --soft: light-dark(#f7f1ec, #221813);
+  --cherry: light-dark(#b8232c, #ff7a7a);
+  --on-cherry: light-dark(#ffffff, #1d0b0b);
+  --cherry-soft: light-dark(#fbe7e6, #3a1a1b);
+  --kraft: light-dark(#8a5a3c, #c98f66);
+  --leaf: light-dark(#2e7a4c, #6fd39a);
+  --leaf-soft: light-dark(#e5f3ea, #16301f);
+  --amber: light-dark(#8f6200, #f0c35a);
+  --band: light-dark(#2a1a12, #0c0806);
+  --gutter: max(5vw, 16px);
+}
+* { box-sizing: border-box; min-width: 0; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 16px/1.55 'Noto Sans TC', system-ui, -apple-system, 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+  overflow-x: clip;
+}
+button, input, textarea { font: inherit; color: inherit; }
+a { color: var(--cherry); }
+:focus-visible { outline: 2px solid var(--cherry); outline-offset: 2px; }
+[hidden] { display: none !important; }
+
+/* 頁首色帶 */
+.band {
+  background: var(--band);
+  color: #f6ece4;
+  padding: calc(env(safe-area-inset-top, 0px) + 28px) max(var(--gutter), env(safe-area-inset-right, 0px)) 24px max(var(--gutter), env(safe-area-inset-left, 0px));
+}
+.band h1 { font-weight: 900; font-size: clamp(26px, 6vw, 40px); line-height: 1.15; letter-spacing: -0.02em; margin: 0; }
+.band p { margin: 6px 0 0; color: #e6d6ca; }
+
+/* 內容 */
+.page {
+  max-width: calc(440px + 2 * var(--gutter));
+  margin: 0 auto;
+  padding: 24px max(var(--gutter), env(safe-area-inset-right, 0px)) calc(48px + env(safe-area-inset-bottom, 0px)) max(var(--gutter), env(safe-area-inset-left, 0px));
+}
+.card { border: 1px solid var(--line); border-radius: 18px; padding: 20px; }
+.card h2 { font-size: 22px; font-weight: 900; margin: 0 0 12px; }
+.muted { color: var(--mute); font-size: 15px; }
+
+/* 表單 */
+.field { display: block; font-weight: 700; font-size: 15px; margin: 14px 0 6px; }
+.input {
+  display: block; width: 100%; min-height: 48px; padding: 10px 12px;
+  font-size: 16px; /* 小於 16px 的話 iPhone 會自動放大畫面 */
+  border: 1px solid var(--line); border-radius: 12px; background: var(--bg);
+}
+.input:focus { border-color: var(--cherry); }
+.check { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 15px; color: var(--mute); cursor: pointer; }
+.check input { width: 20px; height: 20px; margin: 0; accent-color: var(--cherry); }
+.msg { margin: 14px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--cherry-soft); color: var(--cherry); font-size: 15px; }
+
+/* 按鈕 */
+.btn {
+  display: block; width: 100%; min-height: 50px; margin-top: 18px;
+  border: 0; border-radius: 14px; background: var(--cherry); color: var(--on-cherry);
+  font-weight: 900; font-size: 17px; cursor: pointer;
+}
+.btn:disabled { background: var(--soft); color: var(--mute); cursor: default; }
+.btn.secondary { background: var(--soft); color: var(--ink); border: 1px solid var(--line); }
