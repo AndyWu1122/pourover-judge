@@ -1,0 +1,9 @@
+{
+  "name": "pourover-judge",
+  "private": true,
+  "type": "module",
+  "description": "咖啡社手沖大賽評分網站。網站本身是純靜態、不用 build；這個檔案只是給測試用",
+  "scripts": {
+    "test": "node --test 'tests/*.test.js'"
+  }
+}
