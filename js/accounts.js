@@ -2,7 +2,7 @@
 // 評審帳號 = 帳號名＋假網域（不需要真的信箱）；輸入裡有 @ 就照原樣用（管理員可以用真的 email）。
 
 // .invalid 是保留給「一定不存在」的網域（RFC 2606），不會寄信到任何人那裡。
-// 還沒確認 Firebase 接受這種寫法：第一次建評審帳號時確認，不行就換成 example.com（也是保留網域）。
+// 2026-12-03 在正式專案建測試帳號（建完馬上刪）確認 Firebase 接受這種寫法。
 export const FAKE_DOMAIN = 'pourover-judge.invalid';
 
 const ACCOUNT_RE = /^[a-z0-9][a-z0-9._-]{0,29}$/;
