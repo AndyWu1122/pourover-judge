@@ -94,7 +94,20 @@ export function entrantResult(docs, round) {
   return { ...base, scoreCents, itemCents };
 }
 
-const byCup = (a, b) => (a.cup ?? Infinity) - (b.cup ?? Infinity) || String(a.name).localeCompare(String(b.name), 'zh-Hant');
+// 杯號 = { group, no }：初賽每組 3 人、組內 1～3 號；決賽不分組時 group 都是 1
+const LAST = 1e9;
+const cupKey = (cup) => [cup?.group ?? LAST, cup?.no ?? LAST];
+const byCup = (a, b) => {
+  const [ga, na] = cupKey(a.cup);
+  const [gb, nb] = cupKey(b.cup);
+  return ga - gb || na - nb || String(a.name).localeCompare(String(b.name), 'zh-Hant');
+};
+
+/** 杯號顯示：分組 → "4-2"，不分組 → "2"，沒排 → "—" */
+export function cupLabel(cup, grouped = true) {
+  if (!cup || cup.no == null) return '—';
+  return grouped ? `${cup.group}-${cup.no}` : String(cup.no);
+}
 const rankable = (r) => r.scoreCents != null && r.status === 'active';
 
 /**
@@ -113,7 +126,8 @@ export function assignRanks(rows) {
 
 /**
  * 一整輪的排行榜
- * entrants：[{ id, name, status, cups: { prelim: 7, … } }]（只算 cups 裡有這輪的選手）
+ * entrants：[{ id, name, status, cups: { prelim: { group: 4, no: 2 }, … } }]（只算 cups 裡有這輪的選手）
+ * 分組只影響出場和顯示順序；名次是整輪所有選手一起排
  * scoreDocs：這輪的分數文件 [{ entrantId, judgeId, scores }]
  */
 export function rankRound({ roundId, round, entrants, scoreDocs }) {

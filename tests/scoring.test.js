@@ -2,8 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   allowedScores, checkRound, scoreProblem, weightedTotal, maxTotal, trimEach,
-  entrantResult, assignRanks, rankRound, proposeAdvancers, formatCents,
+  entrantResult, assignRanks, rankRound, proposeAdvancers, formatCents, cupLabel,
 } from '../js/scoring.js';
+const cup = (group, no) => ({ group, no });
 
 const PRELIM_ITEMS = [
   { id: 'aroma', name: '香氣', weight: 1 },
@@ -120,12 +121,13 @@ test('沒人評 → 沒有成績', () => {
 
 test('名次：一樣就並列，下一名跳號（1、2、2、4）', () => {
   const rows = [
-    { entrantId: 'a', cup: 1, status: 'active', scoreCents: 5300 },
-    { entrantId: 'b', cup: 2, status: 'active', scoreCents: 5500 },
-    { entrantId: 'c', cup: 3, status: 'active', scoreCents: 5367 },
-    { entrantId: 'd', cup: 4, status: 'active', scoreCents: 5367 },
+    { entrantId: 'a', cup: cup(1, 1), status: 'active', scoreCents: 5300 },
+    { entrantId: 'b', cup: cup(1, 2), status: 'active', scoreCents: 5500 },
+    { entrantId: 'd', cup: cup(2, 1), status: 'active', scoreCents: 5367 },
+    { entrantId: 'c', cup: cup(1, 3), status: 'active', scoreCents: 5367 },
   ];
   const out = assignRanks(rows);
+  // 並列的照杯號排：1-3 在 2-1 前面
   assert.deepEqual(out.map((r) => [r.entrantId, r.rank, r.tied]), [['b', 1, false], ['c', 2, true], ['d', 2, true], ['a', 4, false]]);
   assert.equal(rows[0].rank, undefined, '不改傳進來的陣列');
 });
@@ -137,25 +139,28 @@ test('2 位小數一樣就算平手：161/3 和 483/9 都是 53.67', () => {
   assert.equal(r1.scoreCents, r2.scoreCents);
 });
 
-test('一整輪：只算有參加這輪的、棄權和沒人評的不排名、排在最後', () => {
+test('一整輪：各組一起排名；只算有參加這輪的、棄權和沒人評的不排名、照杯號排在最後', () => {
   const entrants = [
-    { id: 'e1', name: '甲', status: 'active', cups: { prelim: 3 } },
-    { id: 'e2', name: '乙', status: 'active', cups: { prelim: 1 } },
-    { id: 'e3', name: '丙', status: 'withdrawn', cups: { prelim: 2 } },
-    { id: 'e4', name: '丁', status: 'active', cups: { prelim: 4 } },
-    { id: 'e5', name: '戊', status: 'active', cups: { final: 1 } },
+    { id: 'e1', name: '甲', status: 'active', cups: { prelim: cup(1, 3) } },
+    { id: 'e2', name: '乙', status: 'active', cups: { prelim: cup(2, 1) } },
+    { id: 'e3', name: '丙', status: 'withdrawn', cups: { prelim: cup(2, 2) } },
+    { id: 'e4', name: '丁', status: 'active', cups: { prelim: cup(1, 2) } },
+    { id: 'e5', name: '戊', status: 'active', cups: { final: cup(1, 1) } },
   ];
   const scoreDocs = [...docs([50, 50, 50], 'e1'), ...docs([55, 55, 55], 'e2'), ...docs([59, 59, 59], 'e3'), ...docs([60, 60, 60], 'e5')];
   const rows = rankRound({ roundId: 'prelim', round: prelim(), entrants, scoreDocs });
-  assert.deepEqual(rows.map((r) => [r.name, r.rank]), [['乙', 1], ['甲', 2], ['丙', null], ['丁', null]]);
+  assert.deepEqual(rows.map((r) => [r.name, r.rank]), [['乙', 1], ['甲', 2], ['丁', null], ['丙', null]]);
   assert.equal(rows.find((r) => r.name === '丙').scoreCents, 5900, '棄權的成績還看得到，只是不排名');
 });
 
 test('晉級：前 N 名，第 N 名並列的全部晉級', () => {
-  const rows = assignRanks([6000, 5900, 5800, 5700, 5600, 5500, 5500, 5400].map((c, i) => ({ entrantId: `e${i + 1}`, cup: i + 1, status: 'active', scoreCents: c })));
+  const mk = (c, i) => ({ entrantId: `e${i + 1}`, cup: cup(Math.floor(i / 3) + 1, (i % 3) + 1), status: 'active', scoreCents: c });
+  const rows = assignRanks([6000, 5900, 5800, 5700, 5600, 5500, 5500, 5400].map(mk));
   assert.deepEqual(proposeAdvancers(rows, 6), ['e1', 'e2', 'e3', 'e4', 'e5', 'e6', 'e7']);
   assert.deepEqual(proposeAdvancers(rows, 5), ['e1', 'e2', 'e3', 'e4', 'e5']);
-  const tieAt4 = assignRanks([60, 59, 58, 57, 57, 50].map((c, i) => ({ entrantId: `e${i + 1}`, cup: i + 1, status: 'active', scoreCents: c })));
+  const tieAt5 = assignRanks([6000, 5900, 5800, 5700, 5600, 5600, 5000].map(mk));
+  assert.deepEqual(proposeAdvancers(tieAt5, 5), ['e1', 'e2', 'e3', 'e4', 'e5', 'e6'], '預設晉級 5 人，第 5 名兩位並列 → 6 人');
+  const tieAt4 = assignRanks([60, 59, 58, 57, 57, 50].map(mk));
   assert.deepEqual(proposeAdvancers(tieAt4, 5), ['e1', 'e2', 'e3', 'e4', 'e5'], '1,2,3,4,4 → 第 6 名不晉級');
 });
 
@@ -173,4 +178,7 @@ test('顯示格式', () => {
   assert.equal(formatCents(5000), '50.00');
   assert.equal(formatCents(5), '0.05');
   assert.equal(formatCents(null), '—');
+  assert.equal(cupLabel(cup(4, 2)), '4-2');
+  assert.equal(cupLabel(cup(1, 3), false), '3');
+  assert.equal(cupLabel(undefined), '—');
 });
