@@ -44,11 +44,28 @@ export function requireRole(role) {
       if (!user) return location.replace('index.html');
       try {
         const info = await roleOf(user);
+        if (info.role) saveRole(user.uid, info);
         if (info.role === role) return resolve({ user, ...info });
       } catch (e) {
+        // 場地網路斷了、重新整理：用上次確認過的身份（真正的權限還是由安全規則擋）
+        const cached = cachedRole(user.uid);
+        if (cached?.role === role) return resolve({ user, ...cached, offline: true });
         console.error('確認身份失敗', e);
       }
       location.replace('index.html');
     });
   });
+}
+
+const ROLE_KEY = 'pourover-role';
+function saveRole(uid, info) {
+  try { globalThis.localStorage?.setItem(ROLE_KEY, JSON.stringify({ uid, ...info })); } catch { /* 存不了就算了 */ }
+}
+function cachedRole(uid) {
+  try {
+    const c = JSON.parse(globalThis.localStorage?.getItem(ROLE_KEY) ?? 'null');
+    return c?.uid === uid ? c : null;
+  } catch {
+    return null;
+  }
 }

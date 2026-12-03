@@ -1,0 +1,167 @@
+// 評審打分頁的畫面測試：jsdom 載入 judge.html、跑 js/judge.js（接模擬器），用中文名字的評審帳號
+// 實際拖滑桿、按 − ＋、送出、修改、遇到鎖定。跑法：npm run test:emu
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { JSDOM, VirtualConsole } from 'jsdom';
+import { deleteApp } from 'firebase/app';
+import { createUserWithEmailAndPassword } from 'firebase/auth';
+import { doc, getDoc, setDoc, updateDoc, setLogLevel, terminate } from 'firebase/firestore';
+import { initializeTestEnvironment } from '@firebase/rules-unit-testing';
+import * as fb from '../fixtures/firebase-emu.js';
+import { toEmail, accountId } from '../../js/accounts.js';
+import { defaultRound, openPatch, DEFAULT_SETTINGS } from '../../js/admin-core.js';
+
+setLogLevel('silent');
+const JUDGE = '陳宥任';
+const JID = accountId(JUDGE);
+let env;
+let w;
+let page;
+const q = (s) => w.document.querySelector(s);
+const qa = (s) => [...w.document.querySelectorAll(s)];
+const screen = () => q('#main').textContent;
+const toastText = () => (q('#toast').hidden ? '' : q('#toast').textContent);
+function click(el, what = '按鈕') {
+  assert.ok(el, `找不到${what}`);
+  assert.equal(el.disabled, false, `${what}是停用的`);
+  el.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+}
+async function waitFor(fn, what, ms = 10000) {
+  const t0 = Date.now();
+  for (;;) {
+    let v;
+    try { v = await fn(); } catch { v = null; }
+    if (v) return v;
+    if (Date.now() - t0 > ms) throw new Error(`等不到：${what}\n畫面：${screen().slice(0, 400)}\n提示：${toastText()}`);
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
+// withSecurityRulesDisabled 不會把 callback 的回傳值傳回來，要自己帶出來
+async function admin(fn) {
+  let out;
+  await env.withSecurityRulesDisabled(async (ctx) => { out = await fn(ctx.firestore()); });
+  return out;
+}
+const scoreDoc = (eid) => admin(async (db) => (await getDoc(doc(db, 'rounds', 'prelim', 'scores', `${eid}_${JID}`))).data());
+const slider = (i) => qa('.it input[type=range]')[i];
+function drag(i, v) {
+  const s = slider(i);
+  s.value = String(v);
+  s.dispatchEvent(new w.Event('input', { bubbles: true }));
+}
+const go = () => q('#go');
+
+before(async () => {
+  env = await initializeTestEnvironment({ projectId: 'demo-pourover', firestore: { rules: readFileSync('firestore.rules', 'utf8') } });
+  await env.clearFirestore();
+  await fetch(`${fb.AUTH_URL}/emulator/v1/projects/demo-pourover/accounts`, { method: 'DELETE' });
+  const cred = await createUserWithEmailAndPassword(fb.auth, toEmail(JUDGE), 'judge-pass');
+  await admin(async (db) => {
+    await setDoc(doc(db, 'judges', JID), { displayName: JUDGE, uid: cred.user.uid, active: true });
+    await setDoc(doc(db, 'rounds', 'prelim'), defaultRound('prelim'));
+    await setDoc(doc(db, 'rounds', 'final'), defaultRound('final'));
+    const es = [['甲', 1, 1], ['乙', 1, 2], ['丙', 2, 1], ['丁', 2, 2], ['戊', 2, 3]];
+    for (const [i, [name, group, no]] of es.entries()) {
+      await setDoc(doc(db, 'entrants', `e${i}`), { name, status: name === '戊' ? 'withdrawn' : 'active', cups: { prelim: { group, no } } });
+    }
+  });
+  const dom = new JSDOM(readFileSync('judge.html', 'utf8'), { url: 'http://localhost/judge.html', virtualConsole: new VirtualConsole() });
+  w = dom.window;
+  globalThis.document = w.document;
+  globalThis.localStorage = w.localStorage;
+  globalThis.requestAnimationFrame = (cb) => setTimeout(cb, 0);
+  page = await import('../../js/judge.js');
+});
+
+after(async () => {
+  page?.stopListening();
+  await terminate(fb.db).catch(() => {});
+  await deleteApp(fb.app).catch(() => {});
+  w?.close();
+  delete globalThis.localStorage;
+  await env?.cleanup();
+});
+
+test('還沒開放：顯示等待開始；開放後自動出現選手列表，目前這組在最上面', async () => {
+  await waitFor(() => screen().includes('等待開始'), '等待開始');
+  await admin((db) => updateDoc(doc(db, 'rounds', 'prelim'), { ...openPatch(defaultRound('prelim'), DEFAULT_SETTINGS), currentGroup: 2 }));
+  await waitFor(() => qa('.row').length === 5, '5 位選手');
+  assert.deepEqual(qa('.grp').map((g) => g.textContent), ['第 2 組現在這組', '第 1 組']);
+  assert.deepEqual(qa('.row .cupb').map((c) => c.textContent), ['2-1', '2-2', '2-3', '1-1', '1-2']);
+  assert.equal(qa('.row')[2].disabled, true, '棄權的不能點');
+  assert.match(screen(), /已評 0 \/ 4/);
+  assert.match(screen(), new RegExp(`登入：${JUDGE}`));
+});
+
+test('打分：沒填完不能送；拖滑桿、按 ＋ 從 7 開始；送出後顯示已送出', async () => {
+  click(qa('.row')[0], '2-1 丙');
+  await waitFor(() => qa('.it').length === 6, '6 個項目');
+  assert.equal(q('.nm').textContent, '丙');
+  assert.equal(go().textContent, '還有 6 項沒填');
+  assert.equal(go().disabled, true);
+  for (let i = 0; i < 5; i++) drag(i, 8);
+  assert.equal(go().textContent, '還有 1 項沒填');
+  click(qa('.it')[5].querySelector('[data-d="0.5"]'), '尾韻 +');
+  assert.equal(qa('.it .iv')[5].textContent, '7.0');
+  click(qa('.it')[5].querySelector('[data-d="0.5"]'), '尾韻 +');
+  assert.equal(q('#tot').textContent, '47.5');
+  const cm = q('#cm');
+  cm.value = '柑橘調很明亮';
+  cm.dispatchEvent(new w.Event('input', { bubbles: true }));
+  assert.equal(q('#cnt').textContent, '6 / 200');
+  assert.equal(go().textContent, '送出分數');
+  click(go(), '送出分數');
+  const d = await waitFor(() => scoreDoc('e2'), '分數寫進資料庫');
+  assert.deepEqual([d.scores.aroma, d.scores.aftertaste, d.comment, d.judgeId], [8, 7.5, '柑橘調很明亮', JID]);
+  await waitFor(() => go().textContent === '已送出 ✓' && /已送出/.test(q('#state').textContent), '已送出');
+});
+
+test('回列表看到 ✓ 總分；再進去修改 → 送出修改，createdAt 不變', async () => {
+  click(q('[data-back]'), '回選手列表');
+  await waitFor(() => qa('.rs')[0].textContent === '✓ 47.5', '列表顯示 ✓ 47.5');
+  assert.match(screen(), /已評 1 \/ 4/);
+  const before2 = await scoreDoc('e2');
+  click(qa('.row')[0], '2-1 丙');
+  await waitFor(() => slider(0) && slider(0).value === '8', '帶出已送出的分數');
+  assert.equal(q('#cm').value, '柑橘調很明亮');
+  click(qa('.it')[0].querySelector('[data-d="-0.5"]'), '香氣 −');
+  assert.equal(go().textContent, '送出修改');
+  assert.match(q('#state').textContent, /有修改還沒送出/);
+  click(q('[data-back]'), '先回列表');
+  await waitFor(() => qa('.rs')[0].textContent === '有修改未送出', '列表提醒有修改未送出');
+  click(qa('.row')[0], '再進去');
+  await waitFor(() => go()?.textContent === '送出修改', '修改還在（草稿）');
+  click(go(), '送出修改');
+  await waitFor(async () => (await scoreDoc('e2')).scores.aroma === 7.5, '修改寫進資料庫');
+  const after2 = await scoreDoc('e2');
+  assert.equal(after2.createdAt.toMillis(), before2.createdAt.toMillis());
+  await waitFor(() => go().textContent === '已送出 ✓', '已送出');
+});
+
+test('打到一半被鎖定 → 送出失敗、清楚提示；畫面變成只能看', async () => {
+  click(q('[data-back]'), '回列表');
+  await waitFor(() => qa('.row').length === 5, '列表');
+  click(qa('.row')[1], '2-2 丁');
+  await waitFor(() => qa('.it').length === 6, '打分頁');
+  for (let i = 0; i < 6; i++) drag(i, 9);
+  await admin((db) => updateDoc(doc(db, 'rounds', 'prelim'), { status: 'locked' }));
+  await waitFor(() => go().textContent === '評分已鎖定' && slider(0).disabled, '畫面變成鎖定');
+  assert.match(screen(), /評分已鎖定，只能看/);
+  click(q('[data-back]'), '回列表');
+  await waitFor(() => /評分已鎖定，只能看自己打過的分數/.test(screen()), '列表顯示已鎖定');
+  assert.equal(qa('.rs')[1].textContent, '未送出', '沒送出的草稿還留著');
+  assert.equal(await scoreDoc('e3'), undefined);
+});
+
+test('鎖定前一刻送出、伺服器拒絕 → 顯示送出失敗', async () => {
+  await admin((db) => updateDoc(doc(db, 'rounds', 'prelim'), { status: 'open' }));
+  await waitFor(() => !/評分已鎖定/.test(screen()), '重新開放');
+  click(qa('.row')[1], '2-2 丁');
+  await waitFor(() => go()?.textContent === '送出分數', '草稿還在，可以送');
+  await admin((db) => setDoc(doc(db, 'judges', JID), { active: false }, { merge: true })); // 伺服器拒絕、但畫面還沒收到鎖定
+  click(go(), '送出分數');
+  await waitFor(() => /送出失敗/.test(q('#state').textContent), '送出失敗', 15000);
+  assert.match(toastText(), /請找管理員/);
+  assert.equal(await scoreDoc('e3'), undefined);
+});
