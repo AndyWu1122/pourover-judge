@@ -8,22 +8,32 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@600;800&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css?v=1">
+  <link rel="stylesheet" href="css/admin.css?v=1">
 </head>
-<body>
-  <header class="band"><h1>管理</h1></header>
-  <main class="page">
-    <p id="who">確認身份中…</p>
-    <p class="muted">管理頁還在做（TODO 第 4、6 步），目前只確認登入是否正常。</p>
-    <button id="logout" class="btn secondary" type="button">登出</button>
-  </main>
-  <script type="module">
-    import { requireRole, logout } from './js/auth.js';
-    const me = await requireRole('admin');
-    document.getElementById('who').textContent = `已用管理員身份登入（${me.user.email}）`;
-    document.getElementById('logout').addEventListener('click', async () => {
-      await logout();
-      location.replace('index.html');
-    });
-  </script>
+<body class="admin">
+  <header class="band">
+    <div class="bandin">
+      <div><small id="cname">成大咖啡社初階班手沖大賽</small><h1>管理</h1></div>
+      <div class="row">
+        <div class="seg" role="group" aria-label="輪次">
+          <button type="button" data-round="prelim" aria-pressed="true">初賽</button>
+          <button type="button" data-round="final" aria-pressed="false">決賽</button>
+        </div>
+        <button type="button" class="logout" id="logout">登出</button>
+      </div>
+    </div>
+  </header>
+  <div class="shell">
+    <nav class="side" aria-label="管理頁">
+      <button type="button" data-view="live" aria-current="page">比賽進行</button>
+      <button type="button" data-view="entrants">選手與分組</button>
+      <button type="button" data-view="judges">評審帳號</button>
+      <button type="button" data-view="settings">評分設定</button>
+      <button type="button" data-view="publish">公布與匯出</button>
+    </nav>
+    <main id="main"><p class="mute">確認身份中…</p></main>
+  </div>
+  <div id="toast" class="toast" role="status" hidden></div>
+  <script type="module" src="js/admin.js?v=1"></script>
 </body>
 </html>

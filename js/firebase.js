@@ -18,6 +18,9 @@ export const firebaseConfig = {
   appId: '1:187482933320:web:6bac96c3d185af7df6b07d',
 };
 
+// 建評審帳號的第二個 Auth 要不要接模擬器：正式版什麼都不做（測試時整個 firebase.js 會換成 tests/fixtures/firebase-emu.js）
+export const connectAuth = () => {};
+
 export const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 

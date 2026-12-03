@@ -5,11 +5,12 @@
   "description": "咖啡社手沖大賽評分網站。網站本身是純靜態、不用 build；這個檔案只是給測試用",
   "scripts": {
     "test": "node --test 'tests/*.test.js'",
-    "test:rules": "sh tests/run-rules.sh"
+    "test:emu": "sh tests/run-emu.sh"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "6.0.0",
     "firebase": "13.4.0",
-    "firebase-tools": "15.37.0"
+    "firebase-tools": "15.37.0",
+    "jsdom": "29.1.1"
   }
 }

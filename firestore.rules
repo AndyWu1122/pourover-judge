@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // 成大咖啡社初階班手沖大賽：Firestore 安全規則
-// 說明在 CONTEXT.md「安全規則重點」；改了要跑 `npm run test:rules` 再部署。
+// 說明在 CONTEXT.md「安全規則重點」；改了要跑 `npm run test:emu` 再部署。
 // 每個 collection 分開寫，不用 {document=**} 給管理員全部權限（規則是 OR，會讓 admins 也能被網頁寫入）。
 service cloud.firestore {
   match /databases/{database}/documents {
