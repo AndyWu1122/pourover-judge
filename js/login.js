@@ -26,7 +26,8 @@ async function route(user) {
       return;
     }
     await logout();
-    show('這個帳號不在評審名單裡，請找管理員確認。');
+    // 附上 UID：管理員對照 admins／judges 文件時用得到（UID 不是機密）
+    show(`這個帳號不在評審名單裡，請找管理員確認。（UID：${user.uid}）`);
   } catch (e) {
     await logout().catch(() => {});
     show(`無法確認身份（${e.code || e.message}），請稍後再試或找管理員。`);
